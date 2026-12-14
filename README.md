@@ -4,6 +4,17 @@ A 64-bit Windows desktop and command-line tester for discrete AMD and NVIDIA GPU
 
 **Coverage limit.** Windows gives applications [GPU virtual addresses](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/gpu-virtual-memory-in-wddm-2-0). Windows and the driver control physical placement, reserved memory, and [residency](https://learn.microsoft.com/en-us/windows/win32/direct3d12/residency). Even a successful run cannot certify every physical cell, rule out intermittent faults, or identify a specific memory chip. The percentage compares the allocation size with the dedicated capacity reported by DXGI. It does not measure physical coverage.
 
+## Screenshots
+
+During a full test, the dashboard shows which blocks have been written and checked, the current pattern, and the GPU temperature.
+
+![VRAM Tester checking pattern 26 of 74 across 6,664 MiB, with live GPU temperature and progress](docs/screenshots/live-test.png)
+
+| Full test passed | Fault check with deliberate errors |
+| --- | --- |
+| ![All 105 blocks passed with zero GPU and CPU mismatches](docs/screenshots/completed-test.png) | ![Two pink blocks and a selected error sample with the changed bits highlighted](docs/screenshots/fault-check.png) |
+| All 74 patterns passed across 6,664 MiB. | Both checkers detected all 38 bits deliberately changed by **Fault check**. |
+
 ## Run
 
 Extract the ZIP and double-click **VRAM Tester.exe**. Keep `vram-engine.dll` next to it. Select a card, choose **Full** or **Quick**, and click **Start test**. **Stop test** leaves the partial results visible. **Save report** writes the test configuration, result, peak temperature, per-block counts and sample errors to a text file.
