@@ -1,0 +1,336 @@
+<Window x:Class="Vram.Dashboard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:Vram"
+    Title="VRAM Tester" Width="1120" Height="823" MinWidth="840" MinHeight="570"
+    Background="#0D1118" Foreground="#F0F5FA" WindowStartupLocation="CenterScreen"
+    FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Icon>
+    <DrawingImage>
+      <DrawingImage.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#50E3BF" Geometry="M2,2H22V22H2Z M5,0H8V2H5Z M11,0H14V2H11Z M17,0H20V2H17Z M5,22H8V24H5Z M11,22H14V24H11Z M17,22H20V24H17Z M0,5H2V8H0Z M0,11H2V14H0Z M0,17H2V20H0Z M22,5H24V8H22Z M22,11H24V14H22Z M22,17H24V20H22Z"/>
+          <GeometryDrawing Brush="#103E39" Geometry="M5 12L7 10 10 13 17 6 19 8 10 17Z"/>
+        </DrawingGroup>
+      </DrawingImage.Drawing>
+    </DrawingImage>
+  </Window.Icon>
+  <Window.Resources>
+    <SolidColorBrush x:Key="Muted" Color="#9DADC1"/>
+    <SolidColorBrush x:Key="Mint" Color="#50E3BF"/>
+    <SolidColorBrush x:Key="Violet" Color="#B3A4FF"/>
+    <SolidColorBrush x:Key="Rose" Color="#FF7886"/>
+    <SolidColorBrush x:Key="Line" Color="#293240"/>
+    <Style TargetType="Border" x:Key="Panel">
+      <Setter Property="Background" Value="#151B25"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="20,16"/>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Title">
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Hint">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Field" BasedOn="{StaticResource Hint}">
+      <Setter Property="Margin" Value="0,0,0,7"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#DBE6F2"/>
+      <Setter Property="Background" Value="#232D3C"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.86"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.68"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Foreground" Value="#EFF4FF"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Mint}"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Frame" Background="#101620" BorderBrush="#344054" BorderThickness="1" Padding="9,0" CornerRadius="6">
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="BG" Padding="10,8" CornerRadius="4" Background="Transparent">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="BG" Property="Background" Value="#304357"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#EFF4FF"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" Cursor="Hand"
+                    IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Frame" Background="#101620" BorderBrush="#344054" BorderThickness="1" CornerRadius="6">
+                      <Path Data="M 0 0 L 4 4 8 0" Stroke="#ABBCD0" StrokeThickness="1.6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#71859D"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <TextBlock Margin="11,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                  Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}"/>
+              <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
+                <Border Background="#1C2634" CornerRadius="7" BorderBrush="#3D4A5D" BorderThickness="1" Padding="4" MinWidth="{Binding ActualWidth, ElementName=Toggle}">
+                  <ScrollViewer MaxHeight="300"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="#101620"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="8,5"><ContentPresenter/></Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#482731"/><Setter Property="Foreground" Value="#FFD2D4"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+  <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#0D1118">
+    <Border x:Name="LayoutBounds" Width="{Binding ViewportWidth, ElementName=Viewport}" Height="{Binding ViewportHeight, ElementName=Viewport}"
+            MinWidth="943" MinHeight="744">
+    <Grid Margin="24,16,24,14" MinWidth="885" MinHeight="704">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="2*"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <Grid Margin="0,2,0,18">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Viewbox Height="33" Width="36">
+            <Canvas Width="34" Height="34">
+              <Path Stroke="{StaticResource Mint}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M10 1V6 M17 1V6 M24 1V6 M10 28V33 M17 28V33 M24 28V33 M1 10H6 M1 17H6 M1 24H6 M28 10H33 M28 17H33 M28 24H33"/>
+              <Rectangle Canvas.Left="5" Canvas.Top="5" Width="24" Height="24" RadiusX="5" RadiusY="5" Fill="{StaticResource Mint}"/>
+              <Path Data="M10 16L15 21 24 12" Stroke="#103E39" StrokeThickness="3" StrokeLineJoin="Round"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="VRAM Tester" FontWeight="SemiBold" FontSize="23" Margin="11,0,0,0"/>
+          <Border Background="#1D2835" CornerRadius="12" Margin="17,0,0,0" VerticalAlignment="Center" Padding="11,4">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse Width="7" Height="7" Fill="{Binding Foreground, ElementName=Status}" Margin="0,0,7,0"/>
+              <TextBlock x:Name="Status" Text="Detecting" Foreground="{StaticResource Mint}" FontSize="12" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <ComboBox x:Name="Devices" Width="362" AutomationProperties.Name="Graphics card" SelectionChanged="CardChanged"/>
+          <Button x:Name="Refresh" Margin="8,0,0,0" Width="36" Padding="0" ToolTip="Refresh graphics cards" AutomationProperties.Name="Refresh graphics cards" Click="RefreshClick">
+            <Path Stroke="#CAD6E4" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M15 7 A7 7 0 1 0 15 11 M15 1V7H9"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="18,13,18,16" Margin="0,0,0,14">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.55*"/><ColumnDefinition Width="1.12*"/><ColumnDefinition Width=".7*"/>
+            <ColumnDefinition Width="1*"/><ColumnDefinition Width=".95*"/><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="1.2*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Margin="0,0,12,0"><TextBlock Style="{StaticResource Field}" Text="Test suite"/>
+            <ComboBox x:Name="Suite" AutomationProperties.Name="Test suite" SelectionChanged="SettingsChanged"/></StackPanel>
+          <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock Style="{StaticResource Field}" Text="Size (MiB)"/>
+            <TextBox x:Name="SizeInput" AutomationProperties.Name="Memory to test in MiB" Text="Auto" ToolTip="Enter an exact size or leave blank for automatic allocation."/></StackPanel>
+          <StackPanel Grid.Column="2" Margin="0,0,12,0"><TextBlock Style="{StaticResource Field}" Text="Passes"/>
+            <TextBox x:Name="Passes" Text="1" AutomationProperties.Name="Passes"/></StackPanel>
+          <StackPanel Grid.Column="3" Margin="0,0,12,0"><TextBlock Style="{StaticResource Field}" Text="Spare (MiB)"/>
+            <TextBox x:Name="Reserve" Text="512" AutomationProperties.Name="Spare memory in MiB" ToolTip="Leave this amount of the local budget unused."/></StackPanel>
+          <StackPanel Grid.Column="4" Margin="0,0,12,0"><TextBlock Style="{StaticResource Field}" Text="Hold (ms)"/>
+            <TextBox x:Name="Hold" Text="0" AutomationProperties.Name="Hold milliseconds" ToolTip="Pause after each fill to test memory retention."/></StackPanel>
+          <StackPanel Grid.Column="5" Margin="0,0,16,0"><TextBlock Style="{StaticResource Field}" Text="CPU check"/>
+            <ComboBox x:Name="Cpu" AutomationProperties.Name="CPU check" ToolTip="Always verifies every pattern on the GPU. Choose how often to also read back on the CPU."/></StackPanel>
+          <Button x:Name="RunButton" Grid.Column="6" VerticalAlignment="Bottom" Background="{StaticResource Mint}" Foreground="#052A24" Click="RunClick" IsEnabled="False">
+            <StackPanel Orientation="Horizontal">
+              <Path x:Name="RunGlyph" Data="M0 0L10 6 0 12Z" Fill="#052A24" VerticalAlignment="Center"/>
+              <TextBlock x:Name="RunLabel" Text="Start test" Margin="9,0,0,0" FontSize="14"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+      <Border Grid.Row="2" x:Name="Alert" Background="#37232C" CornerRadius="7" Padding="14,9" Margin="0,0,0,12" Visibility="Collapsed">
+        <TextBlock x:Name="Notice" Foreground="#FFB6BC" TextWrapping="Wrap"/>
+      </Border>
+
+      <Grid Grid.Row="3" MinHeight="345" Margin="0,0,0,14">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Panel}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Memory coverage" Style="{StaticResource Title}"/>
+            <TextBlock x:Name="BlockCount" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock x:Name="Allocation" Grid.Row="1" Margin="0,5,0,14" Foreground="#AEBED1"/>
+            <ui:CoverageMap Grid.Row="2" x:Name="Map" MinHeight="98" AutomationProperties.Name="Logical memory blocks"/>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,13,0,14">
+              <Rectangle Width="10" Height="10" Fill="#303D50" RadiusX="2" RadiusY="2" Margin="0,0,6,0"/><TextBlock Style="{StaticResource Hint}" Text="Pending"/>
+              <Rectangle Width="10" Height="10" Fill="#598DCE" RadiusX="2" RadiusY="2" Margin="18,0,6,0"/><TextBlock Style="{StaticResource Hint}" Text="Written"/>
+              <Rectangle Width="10" Height="10" Fill="#40ACC1" RadiusX="2" RadiusY="2" Margin="18,0,6,0"/><TextBlock Style="{StaticResource Hint}" Text="Pattern checked"/>
+              <Rectangle Width="10" Height="10" Fill="{StaticResource Mint}" RadiusX="2" RadiusY="2" Margin="18,0,6,0"/><TextBlock Style="{StaticResource Hint}" Text="All passed"/>
+              <Rectangle Width="10" Height="10" Fill="{StaticResource Rose}" RadiusX="2" RadiusY="2" Margin="18,0,6,0"/><TextBlock Style="{StaticResource Hint}" x:Name="ErrorLegend" Text="Error"/>
+            </StackPanel>
+            <Border Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,12,0,0">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" x:Name="Percent" FontWeight="SemiBold" Foreground="{StaticResource Mint}" FontSize="15" Text="0%"/>
+                  <TextBlock x:Name="CurrentPattern" FontWeight="SemiBold" FontSize="14" Text="Ready to test" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <Border x:Name="ProgressTrack" Height="7" Background="#293547" CornerRadius="4" Margin="0,10,0,9" ClipToBounds="True">
+                  <Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="0" Background="{StaticResource Mint}" CornerRadius="4"/>
+                </Border>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" x:Name="Elapsed" FontFamily="Consolas" Foreground="#C3D1E0" Text="00:00:00" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="ProgressInfo" Style="{StaticResource Hint}" Text="Waiting for test"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="14"/><RowDefinition Height="122"/></Grid.RowDefinitions>
+          <Border Style="{StaticResource Panel}">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock Style="{StaticResource Title}" Text="GPU temperature"/>
+              <Path Data="M0 9H5L8 1L13 17L16 9H22" Stroke="{StaticResource Violet}" StrokeThickness="1.8" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              <TextBlock Grid.Row="1" x:Name="Temperature" Text="—" FontSize="33" Foreground="{StaticResource Violet}" FontWeight="SemiBold" Margin="0,4,0,5"/>
+              <ui:ThermalChart x:Name="History" Grid.Row="2" MinHeight="48" ToolTip="Main GPU sensor reported by Windows. Samples are taken once per second."/>
+              <DockPanel Grid.Row="3" Margin="0,9,0,0">
+                <TextBlock DockPanel.Dock="Right" x:Name="Peak" Text="Peak —" Style="{StaticResource Hint}"/>
+                <TextBlock x:Name="Sensor" Style="{StaticResource Hint}" Text="Last 60 s"/>
+              </DockPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="20,13">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <TextBlock x:Name="ErrorTitle" Style="{StaticResource Title}" Text="Bit errors"/>
+              <UniformGrid Grid.Row="1" Columns="2" Margin="0,9,0,0">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Hint}" Text="GPU check"/>
+                  <TextBlock x:Name="GpuBits" Text="0" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Border BorderThickness="1,0,0,0" BorderBrush="{StaticResource Line}" Padding="16,0,0,0">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource Hint}" Text="CPU check"/>
+                    <TextBlock x:Name="CpuBits" Text="0" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <Border Grid.Row="4" Style="{StaticResource Panel}" MinHeight="165" Padding="20,13">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" x:Name="Export" Height="29" Content="Save report" Click="SaveClick" IsEnabled="False"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="BitView" Visibility="Collapsed"
+                        Margin="8,0,15,0" VerticalAlignment="Center" ToolTip="Selected sample, high bit to low bit. Pink marks differences.">
+              <TextBlock Text="Bit 31" Style="{StaticResource Hint}" Margin="0,0,6,0"/>
+              <StackPanel x:Name="BitMask" Orientation="Horizontal"/>
+              <TextBlock Text="0" Style="{StaticResource Hint}" Margin="5,0,0,0"/>
+            </StackPanel>
+            <TextBlock x:Name="DetailTitle" Style="{StaticResource Title}" Text="Error details" VerticalAlignment="Center"/>
+            <TextBlock x:Name="DetailCount" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,1,0,0"/>
+          </DockPanel>
+          <DataGrid x:Name="Rows" Grid.Row="1" AutoGenerateColumns="False" HeadersVisibility="Column" Background="Transparent"
+              IsReadOnly="True" GridLinesVisibility="None" BorderThickness="0" CanUserReorderColumns="False" CanUserResizeRows="False"
+              RowBackground="#151B25" AlternatingRowBackground="#19212D" Foreground="#D3E0F0" FontSize="12" SelectionMode="Single"
+              Visibility="Collapsed" MinHeight="88" MinColumnWidth="52" SelectionChanged="SampleChanged">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Block" Binding="{Binding Block}" Width="56"/>
+              <DataGridTextColumn Header="Check" Binding="{Binding Source}" Width="60"/>
+              <DataGridTextColumn Header="Pass / Pattern" Binding="{Binding Step}" Width="1.7*" MinWidth="140"/>
+              <DataGridTextColumn Header="Sample offset" Binding="{Binding Address}" FontFamily="Consolas" Width="*"/>
+              <DataGridTextColumn Header="Expected" Binding="{Binding Wanted}" FontFamily="Consolas" Width="*"/>
+              <DataGridTextColumn Header="Read" Binding="{Binding Actual}" FontFamily="Consolas" Width="*"/>
+              <DataGridTextColumn Header="XOR mask" Binding="{Binding Mask}" FontFamily="Consolas" Foreground="{StaticResource Rose}" Width="*"/>
+              <DataGridTextColumn Header="Block bit errors" Binding="{Binding Bits}" Width="*" MinWidth="104"/>
+            </DataGrid.Columns>
+          </DataGrid>
+          <StackPanel x:Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,6">
+            <Path x:Name="EmptyIcon" Stroke="#778CA5" StrokeThickness="1.7" StrokeLineJoin="Round" HorizontalAlignment="Center" Data="M 13 1 L 24 5 V 13 Q 24 21 13 26 Q 2 21 2 13 V 5 Z M 8 13 L 12 17 19 10"/>
+            <TextBlock x:Name="EmptyText" Margin="0,9,0,0" Foreground="#AAB9CB" Text="Mismatched words will appear here"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <DockPanel Grid.Row="5" Margin="0,11,0,0">
+        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Hint}" Text="Direct3D 12   •   x64"/>
+        <TextBlock Style="{StaticResource Hint}" Text="The map shows allocated buffers. Windows controls physical VRAM placement."/>
+      </DockPanel>
+    </Grid>
+    </Border>
+  </ScrollViewer>
+</Window>
