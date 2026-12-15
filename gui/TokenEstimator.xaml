@@ -80,7 +80,7 @@
           <StackPanel Style="{StaticResource Pair}">
             <TextBlock Text="Compute (TFLOPS)" Style="{StaticResource Label}"/>
             <TextBox x:Name="Compute" AutomationProperties.Name="Compute in TFLOPS"
-                ToolTip="Defaults to an FP32 baseline at the driver's maximum engine clock. Leave blank for a bandwidth-only estimate."/>
+                ToolTip="FP32 at the driver's maximum clock or AMD reference clock, when available. Leave blank for a bandwidth-only estimate."/>
           </StackPanel>
         </UniformGrid>
         <UniformGrid Columns="2" Margin="0,11,-11,0">

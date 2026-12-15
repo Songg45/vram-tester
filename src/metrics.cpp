@@ -1,4 +1,5 @@
 #include "metrics.h"
+#include "amd_metrics.h"
 #include "gpu.h"
 #include <winternl.h>
 #include <d3dkmthk.h>
@@ -32,10 +33,14 @@ public:
         q.PrivateDriverDataSize = sizeof data;
         return open.hAdapter && D3DKMTQueryAdapterInfo(&q) == 0;
     }
+    bool address(D3DKMT_ADAPTERADDRESS& pci) const {
+        return query(KMTQAITYPE_ADAPTERADDRESS, pci) && pci.BusNumber <= 255 &&
+               pci.DeviceNumber <= 31 && pci.FunctionNumber <= 7;
+    }
 };
 
-// The vendor DLLs are optional driver components. Resolve them only during
-// device discovery and never search the current directory for a driver.
+// The vendor DLLs are optional driver components. Never search the current
+// directory for a driver.
 class Library {
     HMODULE handle;
 public:
@@ -50,37 +55,43 @@ public:
     }
 };
 
-void nvidiaInfo(D3DKMT_ADAPTERADDRESS pci, Specifications& info) {
+constexpr int nvmlMemoryClock = 2; // NVML_CLOCK_MEM
+
+template<class Query>
+void withNvidiaDevice(D3DKMT_ADAPTERADDRESS pci, Query query) {
     Library lib(L"nvml.dll");
     auto init = lib.function<>("nvmlInit_v2");
     auto shutdown = lib.function<>("nvmlShutdown");
     auto find = lib.function<const char*, void**>("nvmlDeviceGetHandleByPciBusId_v2");
-    auto cores = lib.function<void*, u32*>("nvmlDeviceGetNumGpuCores");
-    auto bus = lib.function<void*, u32*>("nvmlDeviceGetMemoryBusWidth");
-    auto clock = lib.function<void*, int, u32*>("nvmlDeviceGetMaxClockInfo");
     if (!init || !shutdown || !find || init() != 0) return;
     char address[32]{};
     sprintf_s(address, "0000:%02X:%02X.%X", pci.BusNumber, pci.DeviceNumber, pci.FunctionNumber);
     void* device = nullptr;
-    if (find(address, &device) == 0) {
+    if (find(address, &device) == 0) query(lib, device);
+    shutdown();
+}
+
+void nvidiaInfo(D3DKMT_ADAPTERADDRESS pci, Specifications& info) {
+    withNvidiaDevice(pci, [&](const Library& lib, void* device) {
+        auto cores = lib.function<void*, u32*>("nvmlDeviceGetNumGpuCores");
+        auto bus = lib.function<void*, u32*>("nvmlDeviceGetMemoryBusWidth");
+        auto clock = lib.function<void*, int, u32*>("nvmlDeviceGetMaxClockInfo");
         u32 processors = 0, width = 0, mhz = 0;
         if (cores && cores(device, &processors) == 0 && processors) {
             info.processors = processors;
             info.source = ProcessorSource::cuda;
         }
         if (bus && bus(device, &width) == 0 && width && width <= 16384) info.busWidth = width;
-        constexpr int memoryClock = 2; // NVML_CLOCK_MEM
-        if (!info.bandwidth && info.busWidth && clock && clock(device, memoryClock, &mhz) == 0 &&
+        if (!info.bandwidth && info.busWidth && clock && clock(device, nvmlMemoryClock, &mhz) == 0 &&
             mhz && mhz < 100000) {
             info.bandwidth = ddrBandwidth(mhz, info.busWidth);
             info.bandwidthSource = BandwidthSource::nvidia;
         }
-    }
-    shutdown();
+    });
 }
 
 // AMD Display Library Windows ABI for AdapterInfo and ADLMemoryInfo2.
-// Only PCI identity, the adapter index and default memory bandwidth are used.
+// ADL adapter indices need not match DXGI enumeration order.
 struct AdlAdapter {
     int size, index;
     char udid[256];
@@ -99,14 +110,14 @@ static_assert(sizeof(AdlAdapter) == 1572 && sizeof(AdlMemory) == 296);
 
 void* adlAllocate(int size) { return size > 0 ? std::malloc(size_t(size)) : nullptr; }
 
-void amdBandwidth(D3DKMT_ADAPTERADDRESS pci, Specifications& info) {
+template<class Query>
+void withAmdAdapter(D3DKMT_ADAPTERADDRESS pci, Query query) {
     Library lib(L"atiadlxx.dll");
     auto create = lib.function<decltype(&adlAllocate), int, void**>("ADL2_Main_Control_Create");
     auto destroy = lib.function<void*>("ADL2_Main_Control_Destroy");
     auto count = lib.function<void*, int*>("ADL2_Adapter_NumberOfAdapters_Get");
     auto list = lib.function<void*, AdlAdapter*, int>("ADL2_Adapter_AdapterInfo_Get");
-    auto memory = lib.function<void*, int, AdlMemory*>("ADL2_Adapter_MemoryInfo2_Get");
-    if (!create || !destroy || !count || !list || !memory) return;
+    if (!create || !destroy || !count || !list) return;
     void* context = nullptr;
     if (create(adlAllocate, 1, &context) != 0) return;
     int n = 0;
@@ -119,18 +130,59 @@ void amdBandwidth(D3DKMT_ADAPTERADDRESS pci, Specifications& info) {
                     const auto& a = adapters[i];
                     if (a.bus != int(pci.BusNumber) || a.device != int(pci.DeviceNumber) ||
                         a.function != int(pci.FunctionNumber)) continue;
-                    AdlMemory data{};
-                    if (memory(context, a.index, &data) == 0 && data.megabytesPerSecond > 0 &&
-                        data.megabytesPerSecond < 100000000) {
-                        info.bandwidth = u64(data.megabytesPerSecond) * 1000000;
-                        info.bandwidthSource = BandwidthSource::amd;
-                        break;
-                    }
+                    if (query(lib, context, a.index)) break;
                 }
             }
         }
     }
     destroy(context);
+}
+
+void amdInfo(D3DKMT_ADAPTERADDRESS pci, Specifications& info) {
+    withAmdAdapter(pci, [&](const Library& lib, void* context, int index) {
+        if (!info.bandwidth) {
+            auto memory = lib.function<void*, int, AdlMemory*>("ADL2_Adapter_MemoryInfo2_Get");
+            AdlMemory data{};
+            if (memory && memory(context, index, &data) == 0 && data.megabytesPerSecond > 0 &&
+                data.megabytesPerSecond < 100000000) {
+                info.bandwidth = u64(data.megabytesPerSecond) * 1000000;
+                info.bandwidthSource = BandwidthSource::amd;
+            }
+        }
+        if (info.processors && !info.maxFp32) {
+            // AMD's information-center clock is in MHz. Use it for the
+            // estimator only, never as a measurement of the active clock.
+            auto reference = lib.function<void*, int, int*, int*>("ADL2_Adapter_ObservedClockInfo_Get");
+            int coreMHz = 0, memoryMHz = 0;
+            if (reference && reference(context, index, &coreMHz, &memoryMHz) == 0 && coreMHz > 0)
+                info.maxFp32 = fp32Estimate(info.processors, u64(coreMHz) * 1000000);
+        }
+        return info.bandwidth && (info.maxFp32 || !info.processors);
+    });
+}
+
+void fillMissingClocks(const DriverAdapter& driver, u32 processors, Sensors& result) {
+    D3DKMT_ADAPTERADDRESS pci{};
+    if (!driver.address(pci)) return;
+    D3DKMT_QUERY_DEVICE_IDS ids{};
+    const u32 vendor = driver.query(KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, ids) ? ids.DeviceIds.VendorID : 0;
+    if (!result.memoryHz && (!vendor || vendor == 0x10de)) {
+        withNvidiaDevice(pci, [&](const Library& lib, void* device) {
+            auto current = lib.function<void*, int, u32*>("nvmlDeviceGetClockInfo");
+            u32 mhz = 0;
+            if (current && current(device, nvmlMemoryClock, &mhz) == 0)
+                result.tryMemoryClock(u64(mhz) * 1000000, ClockSource::nvml);
+        });
+    }
+    if ((vendor && vendor != 0x1002) || (result.clockHz && result.memoryHz)) return;
+    withAmdAdapter(pci, [&](const Library& lib, void* context, int index) {
+        adl::ClockQueries clocks{
+            lib.function<void*, int, adl::PerformanceStatus*>("ADL2_OverdriveN_PerformanceStatus_Get"),
+            lib.function<void*, int, adl::Activity*>("ADL2_Overdrive5_CurrentActivity_Get")
+        };
+        clocks.fillMissing(context, index, processors, result);
+        return result.clockHz && result.memoryHz;
+    });
 }
 } // namespace
 
@@ -149,29 +201,31 @@ Specifications specifications(const Adapter& card) {
         info.bandwidth = caps.MaxMemoryBandwidth;
         info.bandwidthSource = BandwidthSource::windows;
     }
-    D3DKMT_ADAPTERADDRESS pci{};
-    if (driver.query(KMTQAITYPE_ADAPTERADDRESS, pci) && pci.BusNumber <= 255 &&
-        pci.DeviceNumber <= 31 && pci.FunctionNumber <= 7) {
-        if (desc.VendorId == 0x10de) nvidiaInfo(pci, info);
-        if (desc.VendorId == 0x1002 && !info.bandwidth) amdBandwidth(pci, info);
-    }
     D3DKMT_NODE_PERFDATA node{};
-    if (driver.query(KMTQAITYPE_NODEPERFDATA, node) && node.MaxFrequency && node.MaxFrequency < 100000000000ull)
-        info.maxFp32 = fp32Estimate(info.processors, node.MaxFrequency);
+    const bool haveNode = driver.query(KMTQAITYPE_NODEPERFDATA, node);
+    D3DKMT_ADAPTERADDRESS pci{};
+    const bool haveAddress = driver.address(pci);
+    if (haveAddress && desc.VendorId == 0x10de) nvidiaInfo(pci, info);
+    if (haveNode) info.maxFp32 = fp32Estimate(info.processors, node.MaxFrequency);
+    if (haveAddress && desc.VendorId == 0x1002 && (!info.bandwidth || (info.processors && !info.maxFp32)))
+        amdInfo(pci, info);
     return info;
 }
 
-Sensors sampleSensors(u64 id, u32 processors) {
+Sensors sampleSensors(u64 id, u32 processors, WindowsClocks* raw) {
     Sensors result;
     DriverAdapter driver(std::bit_cast<LUID>(id));
     D3DKMT_ADAPTER_PERFDATA adapter{};
-    if (driver.query(KMTQAITYPE_ADAPTERPERFDATA, adapter) && adapter.Temperature <= 2000)
-        result.temperature = int(adapter.Temperature);
-    D3DKMT_NODE_PERFDATA node{}; // Primary GPU engine on the selected adapter
-    if (driver.query(KMTQAITYPE_NODEPERFDATA, node) && node.Frequency && node.Frequency < 100000000000ull) {
-        result.clockHz = node.Frequency;
-        result.tflops = fp32Estimate(processors, result.clockHz);
+    const bool haveAdapter = driver.query(KMTQAITYPE_ADAPTERPERFDATA, adapter);
+    if (haveAdapter) {
+        if (adapter.Temperature <= 2000) result.temperature = int(adapter.Temperature);
+        result.tryMemoryClock(adapter.MemoryFrequency, ClockSource::windows);
     }
+    D3DKMT_NODE_PERFDATA node{}; // Primary GPU engine on the selected adapter
+    const u64 hz = driver.query(KMTQAITYPE_NODEPERFDATA, node) ? node.Frequency : 0;
+    if (raw) *raw = {hz, haveAdapter ? adapter.MemoryFrequency : 0};
+    result.tryClock(processors, hz, ClockSource::windows);
+    if (!result.clockHz || !result.memoryHz) fillMissingClocks(driver, processors, result);
     return result;
 }
 } // namespace vram

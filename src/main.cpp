@@ -12,6 +12,16 @@ namespace {
 using namespace vram;
 using Clock = std::chrono::steady_clock;
 
+const char* clockProvider(ClockSource source) {
+    switch (source) {
+    case ClockSource::windows: return "Windows";
+    case ClockSource::amdOverdriveN: return "AMD ADL OverdriveN";
+    case ClockSource::amdOverdrive5: return "AMD ADL Overdrive5";
+    case ClockSource::nvml: return "NVIDIA NVML";
+    default: return "unavailable";
+    }
+}
+
 constexpr auto usage = R"(VRAM Tester | Direct3D 12 | AMD and NVIDIA discrete GPUs
 
   vram-tester --list
@@ -235,15 +245,22 @@ int execute(int argc, char** argv, bool interactive) {
             const auto specs = specifications(card);
             DXGI_ADAPTER_DESC1 desc{};
             Sensors now;
+            WindowsClocks raw;
             if (SUCCEEDED(card.dxgi->GetDesc1(&desc)))
-                now = sampleSensors(std::bit_cast<u64>(desc.AdapterLuid), specs.processors);
-            std::cout << std::format("      Stream processors: {}  |  GPU clock: {}\n"
+                now = sampleSensors(std::bit_cast<u64>(desc.AdapterLuid), specs.processors, &raw);
+            std::cout << std::format("      Stream processors: {}  |  GPU clock: {}  |  VRAM clock: {}\n"
                                      "      Peak memory bandwidth: {}  |  FP32 estimate at current clock: {}\n",
                 specs.processors ? std::format("{} {}", specs.processors,
                     specs.source == ProcessorSource::cuda ? "CUDA cores" : "SIMD lanes") : "unavailable",
                 now.clockHz ? std::format("{:.0f} MHz", now.clockHz / 1e6) : "unavailable",
+                now.memoryHz ? std::format("{:.0f} MHz", now.memoryHz / 1e6) : "unavailable",
                 specs.bandwidth ? std::format("{:.1f} GB/s", specs.bandwidth / 1e9) : "unavailable",
-                now.tflops ? std::format("{:.2f} TFLOPS", now.tflops) : "unavailable");
+                !now.tflops ? "unavailable" : now.tflops < 0.005 ? "<0.01 TFLOPS" : std::format("{:.2f} TFLOPS", now.tflops));
+            if (o.list) {
+                std::cout << std::format("      GPU clock source: {}  |  Raw Windows frequency: {} Hz\n"
+                                         "      VRAM clock source: {}  |  Raw Windows frequency: {} Hz\n",
+                    clockProvider(now.clockSource), raw.coreHz, clockProvider(now.memorySource), raw.memoryHz);
+            }
         }
         if (interactive) o = menu();
         if (o.list) return 0;

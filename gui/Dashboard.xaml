@@ -221,7 +221,7 @@
         </StackPanel>
       </Grid>
       <Border Style="{StaticResource Panel}" Padding="0,8" Margin="0,0,0,12">
-        <UniformGrid Columns="4">
+        <UniformGrid Columns="5">
           <Border Style="{StaticResource MetricCell}" BorderThickness="0"
               ToolTip="NVIDIA CUDA cores when available, otherwise the SIMD lane count reported by Direct3D 12.">
             <StackPanel>
@@ -229,10 +229,16 @@
               <TextBlock x:Name="Processors" Style="{StaticResource Metric}" Text="—"/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource MetricCell}" ToolTip="Primary GPU engine clock sampled once per second.">
+          <Border x:Name="ClockCell" Style="{StaticResource MetricCell}">
             <StackPanel>
-              <TextBlock Style="{StaticResource Hint}" Text="Clock speed · live"/>
+              <TextBlock Style="{StaticResource Hint}" Text="GPU clock · live"/>
               <TextBlock x:Name="ClockSpeed" Style="{StaticResource Metric}" Text="—"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="VramClockCell" Style="{StaticResource MetricCell}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="VRAM clock · live"/>
+              <TextBlock x:Name="VramClock" Style="{StaticResource Metric}" Text="—"/>
             </StackPanel>
           </Border>
           <Border x:Name="BandwidthCell" Style="{StaticResource MetricCell}">
@@ -242,7 +248,7 @@
             </StackPanel>
           </Border>
           <Border Style="{StaticResource MetricCell}"
-              ToolTip="Estimated at the live clock with one FP32 multiply-add per processor per cycle. Actual throughput depends on the workload.">
+              ToolTip="Estimated at the live GPU core clock with one FP32 multiply-add per processor per cycle. Actual throughput depends on the workload.">
             <StackPanel>
               <TextBlock Style="{StaticResource Hint}" Text="FP32 compute · estimated"/>
               <TextBlock x:Name="Compute" Style="{StaticResource Metric}" Text="—"/>

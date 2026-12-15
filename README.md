@@ -10,14 +10,14 @@ The **Tokens / sec** tab estimates single-stream performance from the selected G
 
 ## Screenshots
 
-During a full test, the dashboard shows which blocks have been written and checked, the current pattern, and the GPU temperature.
+During a full test, the dashboard shows the live GPU and VRAM clocks, which blocks have been written and checked, the current pattern, and the GPU temperature.
 
-![VRAM Tester checking pattern 26 of 74 across 6,541 MiB, with live GPU temperature and progress](docs/screenshots/live-test.png)
+![VRAM Tester checking pattern 26 of 74 across 6,284 MiB, with live GPU and VRAM clocks side by side](docs/screenshots/live-test.png)
 
 | Full test passed | Fault check with deliberate errors |
 | --- | --- |
-| ![All 103 blocks passed with zero GPU and CPU mismatches](docs/screenshots/completed-test.png) | ![Two pink blocks and a selected error sample with the changed bits highlighted](docs/screenshots/fault-check.png) |
-| All 74 patterns passed across 6,541 MiB. | Both checkers detected all 38 bits deliberately changed by **Fault check**. |
+| ![All 99 blocks passed with zero GPU and CPU mismatches](docs/screenshots/completed-test.png) | ![Two pink blocks and a selected error sample with the changed bits highlighted](docs/screenshots/fault-check.png) |
+| All 74 patterns passed across 6,284 MiB. | Both checkers detected all 38 bits deliberately changed by **Fault check**. |
 
 ## Run
 
@@ -32,11 +32,12 @@ The top row shows the selected GPU's hardware and current operating speed. Hover
 | Reading | Meaning |
 | --- | --- |
 | Stream processors | NVIDIA CUDA cores when available through [NVML](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html). AMD and fallback readings use the [Direct3D 12 SIMD lane count](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options1). |
-| Clock speed | Live [primary GPU engine frequency](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_node_perfdata) in MHz, sampled once per second. Power management can lower it substantially at idle. |
+| GPU clock | Live [Windows GPU engine frequency](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_node_perfdata) in MHz. If the reading is missing or implausible, Radeon cards can use AMD's [OverdriveN performance status](https://gpuopen-librariesandsdks.github.io/adl/group__OVERDRIVENAPI.html) or [Overdrive5 current activity](https://gpuopen-librariesandsdks.github.io/adl/overdrive5_8h.html). |
+| VRAM clock | Live [Windows memory frequency](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdata) in MHz, with fallbacks to AMD OverdriveN, [Overdrive5](https://gpuopen-librariesandsdks.github.io/adl/structADLPMActivity.html) or [NVIDIA NVML](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html). The memory clock can change independently of the GPU core. The display uses the driver's clock value in MHz. Effective data rate depends on the memory type. |
 | Memory bandwidth | Theoretical peak in decimal GB/s. The tester uses the [Windows driver limit](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdatacaps) when available. Fallbacks use AMD's [default memory bandwidth](https://gpuopen-librariesandsdks.github.io/adl/structADLMemoryInfo2.html) or NVIDIA's maximum memory clock and bus width using the [DDR formula](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#theoretical-bandwidth-calculation). Actual throughput during testing will vary. |
 | FP32 compute | Estimated TFLOPS at the live clock. The formula is `processors × clock in MHz × 2 ÷ 1,000,000`, assuming one single-precision fused multiply-add per processor per cycle. This excludes additional dual-issue capability and matrix units. The memory test does not benchmark FP32 arithmetic. |
 
-Saved reports include the highest clock sampled during the test and its corresponding FP32 estimate. If the driver cannot provide a reading, the dashboard shows **Unavailable** and memory testing remains available.
+Both clocks update once per second on either tab. Hover over each reading to see its source. Saved reports record the highest sampled GPU and VRAM clocks separately, since they may peak at different times. The FP32 estimate uses the GPU core clock. If a clock is unavailable, the other can still update and memory testing continues. Run `vram-tester.exe --list` for both clock sources and the raw Windows frequencies.
 
 - **Memory coverage** shows an estimate before starting, then one tile per allocated buffer, up to 64 MiB each. Tiles can represent different sizes. Hover to see the logical range and comparisons completed. Blue means written, cyan means checked for that pattern, and green means all requested comparisons passed. Pink marks a block that reported a mismatch at any point in this run.
 - **GPU temperature** samples the selected card once per second. The graph shows up to 60 seconds, and the test peak belongs to the current or most recent run. This is the [main GPU sensor reported by Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdata). VRAM junction temperature can differ. If the driver provides no usable reading, the dashboard shows “Sensor unavailable” and testing can continue.
@@ -54,7 +55,7 @@ Open **Tokens / sec** for an offline estimate of how fast one GPU could decode a
 
 1. Choose an example dense transformer layout from 1.5B to 70B, or enter your own parameter count and attention dimensions. The examples are illustrative. Match the layer count, query heads, key/value (KV) heads and head size to the architecture you want to estimate.
 2. Set the existing context length and KV precision. Select a comparison row to change weight precision, or enter effective bits per weight including quantization metadata. For example, a 4.5-bit weight averages 0.5625 bytes.
-3. Edit the hardware values to compare GPUs. **Use GPU** restores the selected card's peak bandwidth, estimated FP32 compute at its driver-reported maximum clock, and local memory budget at detection. The header still shows live clock and compute readings. If compute is blank, the tab uses bandwidth alone. You can enter bandwidth and budget manually even without a supported card.
+3. Edit the hardware values to compare GPUs. **Use GPU** restores the selected card's peak bandwidth, estimated FP32 compute at its driver-reported maximum clock, and local memory budget at detection. If the maximum clock is unavailable, the estimator can use AMD's [reference clock](https://gpuopen-librariesandsdks.github.io/adl/group__ADAPTERMAINAPI.html). The GPU and VRAM clocks in the header continue to show live readings. If compute is blank, the tab uses bandwidth alone. You can enter bandwidth and budget manually even without a supported card.
 
 The [inference cost model](https://jax-ml.github.io/scaling-book/inference/) treats a dense decode step as a pass over the weights and attention cache. The tab uses the lower of two ideal limits for batch size one.
 

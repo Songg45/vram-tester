@@ -38,6 +38,25 @@ internal static class GuiChecks
 
     private static void CheckFormula()
     {
+        var clock = new Engine.Sensors { ClockHz = 134000, Tflops = 0.000617472 };
+        Expect(clock.ClockText == "Unavailable" && clock.ComputeText == "Unavailable", "Invalid clock rounded to zero");
+        clock = new Engine.Sensors { ClockHz = 1340000000, Tflops = 6.17472, Source = Engine.ClockSource.AmdOverdriveN };
+        Expect(clock.ClockText == $"{1340:N0} MHz" && clock.ComputeText == $"{6.17472:N2} TFLOPS" &&
+            clock.ClockProvider == "AMD ADL OverdriveN", "Incorrect Radeon telemetry formatting");
+        Expect(System.Runtime.InteropServices.Marshal.SizeOf<Engine.Sensors>() == 40, "Sensor ABI mismatch");
+        var session = new Session(new Card(), 1, 1, 65, 512, false, 0);
+        clock.MemoryHz = 400000000;
+        clock.MemorySource = Engine.ClockSource.AmdOverdriveN;
+        session.TrackClocks(clock);
+        Expect(clock.MemoryClockText == "400 MHz" && clock.MemoryProvider == "AMD ADL OverdriveN",
+            "Incorrect VRAM clock at idle");
+        clock = new Engine.Sensors { MemoryHz = 1500000000, MemorySource = Engine.ClockSource.AmdOverdrive5 };
+        session.TrackClocks(clock);
+        session.TrackClocks(default);
+        Expect(session.PeakClock.ClockHz == 1340000000 && session.PeakMemoryClock.MemoryClockText == $"{1500:N0} MHz" &&
+            session.PeakMemoryClock.MemoryProvider == "AMD ADL Overdrive5", "Clock peaks were not independent");
+        Expect(clock.ComputeText == "Unavailable" && default(Engine.Sensors).MemoryClockText == "Unavailable",
+            "GPU and VRAM clock availability must be independent");
         var model = new Decoder(8, 32, 32, 8, 128);
         TokenEstimate Estimate(int context = 4096, double compute = 19.077, int reserve = 512) =>
             new TokenEstimate(model, 4, context, 16, 256.032, compute, 7188, reserve);
@@ -134,7 +153,8 @@ internal static class GuiChecks
             "Dashboard does not match selected card");
         Expect(default(Engine.Sensors).ComputeText == "Unavailable" &&
             default(Engine.Specifications).BandwidthText == "Unavailable", "Missing sensor displayed as zero");
-        Console.WriteLine($"{d.Processors.Text} | {d.ClockSpeed.Text} | {d.Bandwidth.Text} | {d.Compute.Text}");
+        Expect(d.VramClock.IsVisible && d.VramClock.Text != "—" && d.VramClockCell.ToolTip != null, "VRAM clock not updated");
+        Console.WriteLine($"{d.Processors.Text} | GPU {d.ClockSpeed.Text} | VRAM {d.VramClock.Text} | {d.Bandwidth.Text} | {d.Compute.Text}");
         d.Suite.SelectedIndex = 2;
         await d.BeginRun();
         await Task.Delay(150);
@@ -198,6 +218,13 @@ internal static class GuiChecks
             "Clock and FP32 estimate disagree");
         Expect(d.Report().Contains(specs.ProcessorText) && d.Report().Contains(specs.BandwidthText) &&
             d.Report().Contains(peak.ClockText) && d.Report().Contains(peak.ComputeText), "Missing report metrics");
+        if (peak.HasClock)
+            Expect(peak.Source != Engine.ClockSource.Unavailable && d.Report().Contains(peak.ClockProvider),
+                "Missing peak clock source");
+        var memoryPeak = d.Last.PeakMemoryClock;
+        Expect(d.Report().Contains($"Peak sampled VRAM clock speed: {memoryPeak.MemoryClockText}") &&
+            (!memoryPeak.HasMemoryClock || (memoryPeak.MemorySource != Engine.ClockSource.Unavailable &&
+             d.Report().Contains($"VRAM clock source: {memoryPeak.MemoryProvider}"))), "Missing peak VRAM clock or source");
         if (!full) Expect(d.Last.Regions.Count == 4 && d.Last.Regions[3].Size == Engine.MiB, "Wrong last block");
         Console.WriteLine(d.Report().Split(new[]{"\nBlock"},StringSplitOptions.None)[0]);
         Capture(d, "passed");

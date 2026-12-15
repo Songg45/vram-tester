@@ -8,7 +8,7 @@
 namespace {
 using namespace vram;
 using Listed = void (*)(u64 luid, u32 index, const wchar_t* name, u64 dedicated, u64 budget, const Specifications*);
-static_assert(sizeof(Specifications) == 32 && sizeof(Sensors) == 24);
+static_assert(sizeof(Specifications) == 32 && sizeof(Sensors) == 40);
 using Update = void (*)(u32 phase, u64 offset, u32 size, const Checks* delta);
 using PatternStart = void (*)(u32 pass, u32 ordinal, u32 count, const char* name, int cpu);
 static_assert(std::is_standard_layout_v<Checks> && sizeof(Checks) == 64 && sizeof(Tally) == 32);
@@ -45,7 +45,9 @@ EXPORT int ListGpusWithSpecs(Listed emit, char* error) {
     });
 }
 
-EXPORT void ReadSensors(u64 id, u32 processors, Sensors* out) {
+// The old export takes a 24-byte struct. A distinct name prevents writing
+// past its end if an older desktop executable is paired with a newer DLL.
+EXPORT void ReadSensorsV2(u64 id, u32 processors, Sensors* out) {
     *out = sampleSensors(id, processors);
 }
 

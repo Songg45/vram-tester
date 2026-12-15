@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("GuiChecks")]
 
 namespace Vram
@@ -45,14 +45,29 @@ namespace Vram
                 Provider == BandwidthSource.Windows ? "Maximum memory bandwidth reported by Windows." :
                 "The driver did not report a memory bandwidth limit.";
         }
+        internal enum ClockSource : uint { Unavailable, Windows, AmdOverdriveN, AmdOverdrive5, Nvml }
         [StructLayout(LayoutKind.Sequential)]
         internal struct Sensors
         {
             internal ulong ClockHz;
             internal double Tflops;
             internal int Temperature;
-            internal string ClockText => ClockHz == 0 ? "Unavailable" : $"{ClockHz / 1e6:N0} MHz";
-            internal string ComputeText => Tflops <= 0 ? "Unavailable" : $"{Tflops:N2} TFLOPS";
+            internal ClockSource Source;
+            internal ulong MemoryHz;
+            internal ClockSource MemorySource;
+            internal bool HasClock => ClockHz >= 10000000 && ClockHz <= 10000000000 && ClockHz != uint.MaxValue;
+            internal bool HasMemoryClock => MemoryHz >= 10000000 && MemoryHz < 100000000000 && MemoryHz != uint.MaxValue;
+            internal string ClockText => HasClock ? $"{ClockHz / 1e6:N0} MHz" : "Unavailable";
+            internal string MemoryClockText => HasMemoryClock ? $"{MemoryHz / 1e6:N0} MHz" : "Unavailable";
+            private static string Provider(ClockSource source) =>
+                source == ClockSource.AmdOverdriveN ? "AMD ADL OverdriveN" :
+                source == ClockSource.AmdOverdrive5 ? "AMD ADL Overdrive5" :
+                source == ClockSource.Nvml ? "NVIDIA NVML" :
+                source == ClockSource.Windows ? "Windows" : "Unavailable";
+            internal string ClockProvider => HasClock ? Provider(Source) : "Unavailable";
+            internal string MemoryProvider => HasMemoryClock ? Provider(MemorySource) : "Unavailable";
+            internal string ComputeText => !HasClock || !(Tflops > 0) ? "Unavailable" :
+                Tflops < 0.005 ? "<0.01 TFLOPS" : $"{Tflops:N2} TFLOPS";
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct Tally
@@ -68,7 +83,7 @@ namespace Vram
         private delegate void Listed(ulong id, uint index, [MarshalAs(UnmanagedType.LPWStr)] string name,
                                      ulong capacity, ulong budget, ref Specifications specs);
         [DllImport(Library)] private static extern int ListGpusWithSpecs(Listed emit, StringBuilder error);
-        [DllImport(Library)] internal static extern void ReadSensors(ulong id, uint processors, out Sensors sensors);
+        [DllImport(Library, EntryPoint = "ReadSensorsV2")] internal static extern void ReadSensors(ulong id, uint processors, out Sensors sensors);
         [DllImport(Library)] internal static extern void SetCancelled(int value);
         [DllImport(Library)] internal static extern int RunTest(ulong id, uint mode, uint passes, uint mib, uint reserve,
             int cpuAll, uint holdMs, Pattern start, Update update, StringBuilder error);
@@ -119,7 +134,7 @@ namespace Vram
         internal int Active = -1, Status = -1;
         internal ulong Allocated, GpuBits, CpuBits, GpuWords, CpuWords, Written, Verified;
         internal double? Peak;
-        internal Engine.Sensors PeakClock;
+        internal Engine.Sensors PeakClock, PeakMemoryClock;
         internal bool ReadBack, Stopping;
         internal bool Injected => Mode == 2;
         internal uint TotalSteps => Count * Passes;
@@ -140,6 +155,12 @@ namespace Vram
             Reserve = reserve;
             CpuAll = Injected || cpu;
             Hold = Injected ? 0 : hold;
+        }
+
+        internal void TrackClocks(Engine.Sensors sample)
+        {
+            if (sample.HasClock && sample.ClockHz > PeakClock.ClockHz) PeakClock = sample;
+            if (sample.HasMemoryClock && sample.MemoryHz > PeakMemoryClock.MemoryHz) PeakMemoryClock = sample;
         }
 
         private void StartPattern(uint pass, uint number, uint count, string name, int cpu)

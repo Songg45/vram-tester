@@ -115,7 +115,8 @@ namespace Vram
             Processors.Text = Selected?.Specs.ProcessorText ?? "—";
             Bandwidth.Text = Selected?.Specs.BandwidthText ?? "—";
             BandwidthCell.ToolTip = Selected?.Specs.BandwidthDetail;
-            ClockSpeed.Text = Compute.Text = "—";
+            ClockSpeed.Text = VramClock.Text = Compute.Text = "—";
+            ClockCell.ToolTip = VramClockCell.ToolTip = null;
             Temperature.Text = "—";
             Peak.Text = "Peak —";
             Sensor.Text = "Reading sensor";
@@ -144,11 +145,17 @@ namespace Vram
             if (Selected != card) return;
             current = sample.Temperature <= 0 ? (double?)null : sample.Temperature / 10.0;
             ClockSpeed.Text = sample.ClockText;
+            ClockCell.ToolTip = sample.HasClock ? $"Live clock from {sample.ClockProvider}, sampled once per second."
+                : "The driver did not report a usable live GPU clock. FP32 needs a valid clock and processor count.";
+            VramClock.Text = sample.MemoryClockText;
+            VramClockCell.ToolTip = sample.HasMemoryClock
+                ? $"Live memory clock from {sample.MemoryProvider}, sampled once per second. The effective data rate depends on the memory type."
+                : "The driver did not report a usable live memory clock.";
             Compute.Text = sample.ComputeText;
-            if (busy && run == Last)
+            if (busy && run != null && run == Last)
             {
                 if (current.HasValue) run.Peak = Math.Max(current.Value, run.Peak ?? current.Value);
-                if (sample.ClockHz > run.PeakClock.ClockHz) run.PeakClock = sample;
+                run.TrackClocks(sample);
             }
             Temperature.Text = current.HasValue ? $"{current:F1} °C" : "—";
             History.Sample(current);
@@ -407,6 +414,9 @@ namespace Vram
                 $"Suite: {(r.Mode == 1 ? "Quick" : "Full")}   CPU: {(r.CpuAll ? "all patterns" : "mixed patterns")}");
             text.AppendLine($"Dedicated: {r.Card.Capacity / Engine.MiB} MiB   Allocated: {r.Allocated / Engine.MiB} MiB   Spare setting: {r.Reserve} MiB");
             text.AppendLine($"Stream processors: {r.Card.Specs.ProcessorText}   Peak sampled GPU clock speed: {r.PeakClock.ClockText}");
+            if (r.PeakClock.HasClock) text.AppendLine($"GPU clock source: {r.PeakClock.ClockProvider}");
+            text.AppendLine($"Peak sampled VRAM clock speed: {r.PeakMemoryClock.MemoryClockText}");
+            if (r.PeakMemoryClock.HasMemoryClock) text.AppendLine($"VRAM clock source: {r.PeakMemoryClock.MemoryProvider}");
             text.AppendLine($"Peak memory bandwidth: {r.Card.Specs.BandwidthText}   {r.Card.Specs.BandwidthDetail}");
             text.AppendLine($"FP32 compute estimate at peak sampled clock: {r.PeakClock.ComputeText} (one FMA per processor per cycle)");
             text.AppendLine("Offsets are logical. Physical VRAM coverage is unknown.");

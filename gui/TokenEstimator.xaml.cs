@@ -102,7 +102,7 @@ namespace Vram
             bool fromGpu = card != null && defaults == (Bandwidth.Text, Compute.Text, Budget.Text);
             HardwareTitle.Text = fromGpu ? "GPU assumptions" : "Custom hardware";
             HardwareHint.Text = fromGpu
-                ? "Defaults use peak bandwidth and the local VRAM budget. Compute uses the maximum clock for FP32 when available. Leave it blank to use bandwidth alone."
+                ? "Defaults use peak bandwidth and the local VRAM budget. FP32 uses the maximum or AMD reference clock. Leave compute blank to use bandwidth alone."
                 : "The estimate uses the values above. Enter bandwidth and a VRAM budget. Leave compute blank for a bandwidth-only estimate.";
             try
             {
