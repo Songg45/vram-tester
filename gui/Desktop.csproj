@@ -22,6 +22,9 @@
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
     <Page Include="Dashboard.xaml" />
+    <Page Include="TokenEstimator.xaml" />
+    <Compile Include="TokenEstimator.xaml.cs" />
+    <Compile Include="TokenEstimate.cs" />
     <Compile Include="Dashboard.xaml.cs" />
     <Compile Include="Engine.cs" />
     <Compile Include="Charts.cs" />

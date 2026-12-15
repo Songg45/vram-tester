@@ -78,6 +78,9 @@ std::vector<Adapter> enumerate(bool debug) {
             std::cerr << "Skipping " << card.name << " (shared memory or linked adapter)\n";
             continue;
         }
+        D3D12_FEATURE_DATA_D3D12_OPTIONS1 options{};
+        if (SUCCEEDED(probe->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &options, sizeof options)))
+            card.lanes = options.TotalLaneCount;
         cards.push_back(std::move(card));
     }
     return cards;

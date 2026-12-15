@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
+[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("GuiChecks")]
 
 namespace Vram
@@ -14,6 +15,7 @@ namespace Vram
         public ulong Id, Capacity, Budget;
         public uint Index;
         public string Name;
+        internal Engine.Specifications Specs;
         public override string ToString() => $"GPU {Index}    {Name}";
     }
 
@@ -23,6 +25,35 @@ namespace Vram
     {
         internal const ulong MiB = 1048576;
         private const string Library = "vram-engine.dll";
+        internal enum ProcessorSource : uint { Unavailable, Simd, Cuda }
+        internal enum BandwidthSource : uint { Unavailable, Windows, Nvidia, Amd }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Specifications
+        {
+            internal uint Processors;
+            internal ProcessorSource Source;
+            internal ulong Bandwidth;
+            internal BandwidthSource Provider;
+            internal uint BusWidth;
+            internal double MaxFp32;
+            internal string ProcessorText => Processors == 0 ? "Unavailable" :
+                $"{Processors:N0} {(Source == ProcessorSource.Cuda ? "CUDA cores" : "SIMD lanes")}";
+            internal string BandwidthText => Bandwidth == 0 ? "Unavailable" : $"{Bandwidth / 1e9:N1} GB/s";
+            internal string BandwidthDetail => Provider == BandwidthSource.Nvidia ?
+                $"Estimated from the maximum memory clock and {BusWidth}-bit bus reported by NVIDIA." :
+                Provider == BandwidthSource.Amd ? "Default memory bandwidth reported by AMD." :
+                Provider == BandwidthSource.Windows ? "Maximum memory bandwidth reported by Windows." :
+                "The driver did not report a memory bandwidth limit.";
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Sensors
+        {
+            internal ulong ClockHz;
+            internal double Tflops;
+            internal int Temperature;
+            internal string ClockText => ClockHz == 0 ? "Unavailable" : $"{ClockHz / 1e6:N0} MHz";
+            internal string ComputeText => Tflops <= 0 ? "Unavailable" : $"{Tflops:N2} TFLOPS";
+        }
         [StructLayout(LayoutKind.Sequential)]
         internal struct Tally
         {
@@ -34,9 +65,10 @@ namespace Vram
         internal enum Phase : uint { Allocated, Written, Verified }
         internal delegate void Update(Phase phase, ulong offset, uint bytes, ref Checks delta);
         internal delegate void Pattern(uint pass, uint number, uint count, [MarshalAs(UnmanagedType.LPStr)] string name, int cpu);
-        private delegate void Listed(ulong id, uint index, [MarshalAs(UnmanagedType.LPWStr)] string name, ulong capacity, ulong budget);
-        [DllImport(Library)] private static extern int ListGpus(Listed emit, StringBuilder error);
-        [DllImport(Library)] internal static extern int Temperature(ulong id);
+        private delegate void Listed(ulong id, uint index, [MarshalAs(UnmanagedType.LPWStr)] string name,
+                                     ulong capacity, ulong budget, ref Specifications specs);
+        [DllImport(Library)] private static extern int ListGpusWithSpecs(Listed emit, StringBuilder error);
+        [DllImport(Library)] internal static extern void ReadSensors(ulong id, uint processors, out Sensors sensors);
         [DllImport(Library)] internal static extern void SetCancelled(int value);
         [DllImport(Library)] internal static extern int RunTest(ulong id, uint mode, uint passes, uint mib, uint reserve,
             int cpuAll, uint holdMs, Pattern start, Update update, StringBuilder error);
@@ -45,8 +77,8 @@ namespace Vram
         {
             var cards = new List<Card>();
             var error = new StringBuilder(512);
-            int status = ListGpus((id, index, name, capacity, budget) =>
-                cards.Add(new Card { Id = id, Index = index, Name = name, Capacity = capacity, Budget = budget }), error);
+            int status = ListGpusWithSpecs((ulong id, uint index, string name, ulong capacity, ulong budget, ref Specifications specs) =>
+                cards.Add(new Card { Id = id, Index = index, Name = name, Capacity = capacity, Budget = budget, Specs = specs }), error);
             if (status != 0) throw new InvalidOperationException(error.ToString());
             return cards;
         }
@@ -87,6 +119,7 @@ namespace Vram
         internal int Active = -1, Status = -1;
         internal ulong Allocated, GpuBits, CpuBits, GpuWords, CpuWords, Written, Verified;
         internal double? Peak;
+        internal Engine.Sensors PeakClock;
         internal bool ReadBack, Stopping;
         internal bool Injected => Mode == 2;
         internal uint TotalSteps => Count * Passes;

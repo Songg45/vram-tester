@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(vram_tester VERSION 0.1.0 LANGUAGES CXX)
+project(vram_tester VERSION 0.2.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Use a 64-bit Visual Studio toolchain on Windows.")
@@ -24,13 +24,13 @@ foreach(kernel IN ITEMS Fill Verify)
     list(APPEND shaders "${header}")
 endforeach()
 
-add_library(vram-core STATIC src/gpu.cpp src/test_plan.h src/gpu.h ${shaders})
+add_library(vram-core STATIC src/gpu.cpp src/metrics.cpp src/metrics.h src/test_plan.h src/gpu.h ${shaders})
 target_include_directories(vram-core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(vram-core PUBLIC d3d12 dxgi)
+target_link_libraries(vram-core PUBLIC d3d12 dxgi gdi32)
 add_executable(vram-tester src/main.cpp)
 target_link_libraries(vram-tester PRIVATE vram-core)
 add_library(vram-engine SHARED src/desktop.cpp)
-target_link_libraries(vram-engine PRIVATE vram-core gdi32)
+target_link_libraries(vram-engine PRIVATE vram-core)
 
 include(CTest)
 if(BUILD_TESTING)

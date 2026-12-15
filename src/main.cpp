@@ -1,4 +1,5 @@
 #include "gpu.h"
+#include "metrics.h"
 #include <charconv>
 #include <chrono>
 #include <format>
@@ -231,6 +232,18 @@ int execute(int argc, char** argv, bool interactive) {
             const auto info = localMemory(card);
             std::cout << std::format("  [{}] {}  |  {} MiB dedicated  |  {} MiB local budget\n",
                 card.index, card.name, card.dedicated / MiB, info.Budget / MiB);
+            const auto specs = specifications(card);
+            DXGI_ADAPTER_DESC1 desc{};
+            Sensors now;
+            if (SUCCEEDED(card.dxgi->GetDesc1(&desc)))
+                now = sampleSensors(std::bit_cast<u64>(desc.AdapterLuid), specs.processors);
+            std::cout << std::format("      Stream processors: {}  |  GPU clock: {}\n"
+                                     "      Peak memory bandwidth: {}  |  FP32 estimate at current clock: {}\n",
+                specs.processors ? std::format("{} {}", specs.processors,
+                    specs.source == ProcessorSource::cuda ? "CUDA cores" : "SIMD lanes") : "unavailable",
+                now.clockHz ? std::format("{:.0f} MHz", now.clockHz / 1e6) : "unavailable",
+                specs.bandwidth ? std::format("{:.1f} GB/s", specs.bandwidth / 1e9) : "unavailable",
+                now.tflops ? std::format("{:.2f} TFLOPS", now.tflops) : "unavailable");
         }
         if (interactive) o = menu();
         if (o.list) return 0;

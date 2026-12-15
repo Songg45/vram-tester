@@ -18,6 +18,7 @@ struct Adapter {
     std::string name;
     u64 dedicated;
     ComPtr<IDXGIAdapter3> dxgi;
+    u32 lanes = 0;
 };
 
 std::vector<Adapter> enumerate(bool debug);

@@ -1,4 +1,5 @@
 #include "test_plan.h"
+#include "metrics.h"
 #include <iostream>
 
 using namespace vram;
@@ -6,6 +7,12 @@ using namespace vram;
 #define REQUIRE(expr) do { if (!(expr)) { std::cerr << #expr << " failed\n"; return 1; } } while (false)
 
 int main() {
+    REQUIRE(ddrBandwidth(8001, 128) == 256032000000ull);
+    REQUIRE(ddrBandwidth(0, 128) == 0);
+    REQUIRE(ddrBandwidth(1000, 0) == 0);
+    REQUIRE(fp32Estimate(3072, 2500000000ull) == 15.36);
+    REQUIRE(fp32Estimate(0, 2500000000ull) == 0);
+    REQUIRE(fp32Estimate(4096, 0) == 0);
     const auto plan = patterns(1, false);
     REQUIRE(plan.size() == 74);
     REQUIRE(patterns(1, true).size() == 10);

@@ -30,7 +30,7 @@ namespace Vram
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         private readonly DispatcherTimer redraw = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
-        private readonly DispatcherTimer thermal = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly DispatcherTimer sensors = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private readonly ObservableCollection<Finding> findings = new ObservableCollection<Finding>();
         private bool busy, reading, loading, closeWhenDone;
         private (string size, string passes, string hold, int cpu)? ordinarySettings;
@@ -68,17 +68,17 @@ namespace Vram
             }
             ProgressTrack.SizeChanged += (s,e) => UpdateProgress();
             redraw.Tick += (s,e) => DrawSession();
-            thermal.Tick += async (s,e) => await ReadTemperature();
-            Loaded += async (s,e) => { thermal.Start(); await LoadCards(); };
+            sensors.Tick += async (s,e) => await ReadTelemetry();
+            Loaded += async (s,e) => { sensors.Start(); await LoadCards(); };
             Closing += CloseRequested;
-            Closed += (s,e) => { redraw.Stop(); thermal.Stop(); };
+            Closed += (s,e) => { redraw.Stop(); sensors.Stop(); };
         }
 
         private void AlertUser(string message)
         {
             Notice.Text = message ?? "";
             Alert.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
-            LayoutBounds.MinHeight = string.IsNullOrEmpty(message) ? 744 : 815;
+            LayoutBounds.MinHeight = string.IsNullOrEmpty(message) ? 857 : 928;
         }
 
         private async void RefreshClick(object sender, RoutedEventArgs e) => await LoadCards();
@@ -111,26 +111,45 @@ namespace Vram
         private async void CardChanged(object sender, SelectionChangedEventArgs e)
         {
             current = null;
+            Estimator.SetCard(Selected);
+            Processors.Text = Selected?.Specs.ProcessorText ?? "—";
+            Bandwidth.Text = Selected?.Specs.BandwidthText ?? "—";
+            BandwidthCell.ToolTip = Selected?.Specs.BandwidthDetail;
+            ClockSpeed.Text = Compute.Text = "—";
             Temperature.Text = "—";
             Peak.Text = "Peak —";
             Sensor.Text = "Reading sensor";
             History.Reset();
             ClearSession();
-            if (Selected != null) await ReadTemperature();
+            if (Selected != null) await ReadTelemetry();
         }
 
-        private async Task ReadTemperature()
+        private async Task ReadTelemetry()
         {
             Card card = Selected;
             if (reading || card == null) return;
             reading = true;
-            int value = -1;
-            try { value = await Task.Run(() => Engine.Temperature(card.Id)); }
+            Session run = busy ? Last : null;
+            Engine.Sensors sample = default;
+            try
+            {
+                sample = await Task.Run(() =>
+                {
+                    Engine.ReadSensors(card.Id, card.Specs.Processors, out var data);
+                    return data;
+                });
+            }
             catch (Exception) { /* Missing sensor support should never prevent testing. */ }
             finally { reading = false; }
             if (Selected != card) return;
-            current = value <= 0 ? (double?)null : value / 10.0;
-            if (busy && current.HasValue) Last.Peak = Math.Max(current.Value, Last.Peak ?? current.Value);
+            current = sample.Temperature <= 0 ? (double?)null : sample.Temperature / 10.0;
+            ClockSpeed.Text = sample.ClockText;
+            Compute.Text = sample.ComputeText;
+            if (busy && run == Last)
+            {
+                if (current.HasValue) run.Peak = Math.Max(current.Value, run.Peak ?? current.Value);
+                if (sample.ClockHz > run.PeakClock.ClockHz) run.PeakClock = sample;
+            }
             Temperature.Text = current.HasValue ? $"{current:F1} °C" : "—";
             History.Sample(current);
             Sensor.Text = current.HasValue ? $"Last {History.WindowSeconds} s" : "Sensor unavailable";
@@ -269,7 +288,9 @@ namespace Vram
             Controls();
             DrawSession();
             redraw.Start();
-            await Task.Run(run.Run);
+            var work = Task.Run(run.Run);
+            await ReadTelemetry();
+            await work;
             redraw.Stop();
             busy = false;
             DrawSession();
@@ -385,6 +406,9 @@ namespace Vram
             text.AppendLine(r.Injected ? "Fault check. All injected errors are intentional." :
                 $"Suite: {(r.Mode == 1 ? "Quick" : "Full")}   CPU: {(r.CpuAll ? "all patterns" : "mixed patterns")}");
             text.AppendLine($"Dedicated: {r.Card.Capacity / Engine.MiB} MiB   Allocated: {r.Allocated / Engine.MiB} MiB   Spare setting: {r.Reserve} MiB");
+            text.AppendLine($"Stream processors: {r.Card.Specs.ProcessorText}   Peak sampled GPU clock speed: {r.PeakClock.ClockText}");
+            text.AppendLine($"Peak memory bandwidth: {r.Card.Specs.BandwidthText}   {r.Card.Specs.BandwidthDetail}");
+            text.AppendLine($"FP32 compute estimate at peak sampled clock: {r.PeakClock.ComputeText} (one FMA per processor per cycle)");
             text.AppendLine("Offsets are logical. Physical VRAM coverage is unknown.");
             text.AppendLine($"Elapsed: {r.Clock.Elapsed}   Test peak GPU temperature: {(r.Peak.HasValue ? $"{r.Peak:F1} °C" : "unavailable")}");
             text.AppendLine($"Progress: {r.Progress:P2}   Pass {r.Pass}/{r.Passes}   Pattern {r.Number}/{r.Count}   {r.Name}   Hold: {r.Hold} ms");

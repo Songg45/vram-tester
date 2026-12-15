@@ -1,6 +1,5 @@
 #include "gpu.h"
-#include <winternl.h>
-#include <d3dkmthk.h>
+#include "metrics.h"
 #include <cstring>
 #include <type_traits>
 
@@ -8,7 +7,8 @@
 // pointers cross the boundary. The desktop app serializes runs.
 namespace {
 using namespace vram;
-using Listed = void (*)(u64 luid, u32 index, const wchar_t* name, u64 dedicated, u64 budget);
+using Listed = void (*)(u64 luid, u32 index, const wchar_t* name, u64 dedicated, u64 budget, const Specifications*);
+static_assert(sizeof(Specifications) == 32 && sizeof(Sensors) == 24);
 using Update = void (*)(u32 phase, u64 offset, u32 size, const Checks* delta);
 using PatternStart = void (*)(u32 pass, u32 ordinal, u32 count, const char* name, int cpu);
 static_assert(std::is_standard_layout_v<Checks> && sizeof(Checks) == 64 && sizeof(Tally) == 32);
@@ -33,34 +33,20 @@ int guarded(char* error, F work) noexcept {
 
 #define EXPORT extern "C" __declspec(dllexport)
 
-EXPORT int ListGpus(Listed emit, char* error) {
+EXPORT int ListGpusWithSpecs(Listed emit, char* error) {
     return guarded(error, [&] {
         for (const auto& card : enumerate(false)) {
             DXGI_ADAPTER_DESC1 desc{};
             auto id = identity(card, desc);
-            emit(id, card.index, desc.Description, card.dedicated, localMemory(card).Budget);
+            const auto specs = specifications(card);
+            emit(id, card.index, desc.Description, card.dedicated, localMemory(card).Budget, &specs);
         }
         return 0;
     });
 }
 
-// WDDM exposes the main adapter sensor in tenths of a degree Celsius.
-// Identify the card by LUID, including when the display order changes.
-EXPORT int Temperature(u64 id) {
-    D3DKMT_OPENADAPTERFROMLUID open{};
-    open.AdapterLuid = std::bit_cast<LUID>(id);
-    if (D3DKMTOpenAdapterFromLuid(&open) != 0) return -1;
-    D3DKMT_ADAPTER_PERFDATA data{};
-    D3DKMT_QUERYADAPTERINFO query{};
-    query.hAdapter = open.hAdapter;
-    query.Type = KMTQAITYPE_ADAPTERPERFDATA;
-    query.pPrivateDriverData = &data;
-    query.PrivateDriverDataSize = sizeof data;
-    const auto result = D3DKMTQueryAdapterInfo(&query);
-    D3DKMT_CLOSEADAPTER close{open.hAdapter};
-    (void)D3DKMTCloseAdapter(&close);
-    if (result || !data.Temperature || data.Temperature > 2000) return -1;
-    return int(data.Temperature);
+EXPORT void ReadSensors(u64 id, u32 processors, Sensors* out) {
+    *out = sampleSensors(id, processors);
 }
 
 EXPORT void SetCancelled(int value) { cancelled.store(value != 0); }

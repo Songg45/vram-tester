@@ -20,17 +20,20 @@ if ($LASTEXITCODE) { throw 'Build failed' }
 if ($LASTEXITCODE) { throw 'Desktop build failed' }
 & $ctest --test-dir $build -C Release --output-on-failure
 if ($LASTEXITCODE) { throw 'Tests failed' }
+& $msbuild "$PSScriptRoot\tests\GuiChecks.csproj" /nologo /verbosity:minimal /p:Configuration=Release
+if ($LASTEXITCODE) { throw 'GUI test build failed' }
 if ($GpuTests) {
-    & $msbuild "$PSScriptRoot\tests\GuiChecks.csproj" /nologo /verbosity:minimal /p:Configuration=Release
-    if ($LASTEXITCODE) { throw 'GUI test build failed' }
     & "$build\Release\GuiChecks.exe"
     if ($LASTEXITCODE) { throw 'GUI checks failed' }
     & "$build\Release\vram-tester.exe" --self-test
     if ($LASTEXITCODE) { throw 'GPU self-test failed' }
     & "$build\Release\vram-tester.exe" --run --mib 129 --quick --passes 2 --hold-ms 1
     if ($LASTEXITCODE) { throw 'Multi-buffer GPU test failed' }
+} else {
+    & "$build\Release\GuiChecks.exe" --formula
+    if ($LASTEXITCODE) { throw 'Token formula checks failed' }
 }
-$files = @("$build\Release\VRAM Tester.exe", "$build\Release\vram-engine.dll", "$build\Release\vram-tester.exe", "$PSScriptRoot\README.md")
+$files = @("$build\Release\VRAM Tester.exe", "$build\Release\vram-engine.dll", "$build\Release\vram-tester.exe", "$PSScriptRoot\README.md", "$PSScriptRoot\docs")
 Compress-Archive -LiteralPath $files -DestinationPath "$build\vram-tester-win-x64.zip" -Force
 Write-Host "Built $build\Release\VRAM Tester.exe"
 Write-Host "Built $build\Release\vram-tester.exe"
